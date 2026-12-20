@@ -49,6 +49,23 @@ function VariantRow({ variant }) {
 
   return (
     <div style={{ padding: '14px 0', borderTop: `1px solid ${C.border}` }}>
+
+            {variant.image_url && (
+        <img
+          src={variant.image_url}
+          alt={variant.name}
+          style={{
+            display: 'block',
+            width: '100%',
+            height: 180,
+            objectFit: 'cover',
+            borderRadius: 8,
+            marginBottom: 10,
+          }}
+        />
+      )}
+
+
       <div
         style={{
           display: 'flex',
