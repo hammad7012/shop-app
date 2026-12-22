@@ -29,17 +29,22 @@ function formatDate(dateString) {
   })
 }
 
-function VariantRow({ productName, variant, onAdd }) {
-  const isCustom = variant.weight_mode === 'custom'
+function ProductCard({ product, onAdd }) {
+  // One variant per product for now: use the first one
+  const variant = product.variants[0]
+
+  const isCustom = variant?.weight_mode === 'custom'
   const weights = (
-    variant.allowed_weights && variant.allowed_weights.length > 0
+    variant?.allowed_weights && variant.allowed_weights.length > 0
       ? [...variant.allowed_weights]
       : [250, 500, 750, 1000]
   ).sort((a, b) => a - b)
-  const minGrams = variant.min_grams || 100
+  const minGrams = variant?.min_grams || 100
 
   const [fixedWeight, setFixedWeight] = useState(weights[0])
   const [customText, setCustomText] = useState('')
+
+  if (!variant) return null
 
   const customGrams = Number(customText)
   const customValid =
@@ -54,8 +59,7 @@ function VariantRow({ productName, variant, onAdd }) {
     if (!grams) return
     onAdd({
       variantId: variant.id,
-      productName,
-      variantName: variant.name,
+      name: product.name,
       grams,
       price,
     })
@@ -63,13 +67,22 @@ function VariantRow({ productName, variant, onAdd }) {
   }
 
   return (
-    <div style={{ padding: '14px 0', borderTop: `1px solid ${C.border}` }}>
-           <div
+    <section
+      style={{
+        background: C.card,
+        border: `1px solid ${C.border}`,
+        borderRadius: 12,
+        padding: 16,
+        marginBottom: 16,
+      }}
+    >
+      {/* Photo box: fixed 4:3 shape, whole photo visible, placeholder if none */}
+      <div
         style={{
           width: '100%',
           aspectRatio: '4 / 3',
           borderRadius: 8,
-          marginBottom: 10,
+          marginBottom: 12,
           background: C.greenLight,
           overflow: 'hidden',
           display: 'flex',
@@ -82,7 +95,7 @@ function VariantRow({ productName, variant, onAdd }) {
         {variant.image_url ? (
           <img
             src={variant.image_url}
-            alt={variant.name}
+            alt={product.name}
             style={{ width: '100%', height: '100%', objectFit: 'contain' }}
           />
         ) : (
@@ -92,6 +105,7 @@ function VariantRow({ productName, variant, onAdd }) {
           </>
         )}
       </div>
+
       <div
         style={{
           display: 'flex',
@@ -100,14 +114,16 @@ function VariantRow({ productName, variant, onAdd }) {
           gap: 8,
         }}
       >
-        <strong style={{ fontSize: 17 }}>{variant.name}</strong>
+        <h2 style={{ margin: 0, fontSize: 22, color: C.green }}>
+          {product.name}
+        </h2>
         <span style={{ color: C.muted }}>₹{variant.price_per_kg}/kg</span>
       </div>
 
       {!variant.in_stock ? (
         <div
           style={{
-            marginTop: 8,
+            marginTop: 10,
             padding: '8px 12px',
             borderRadius: 8,
             background: '#f8e5e1',
@@ -124,7 +140,7 @@ function VariantRow({ productName, variant, onAdd }) {
       ) : (
         <>
           {isCustom ? (
-            <div style={{ marginTop: 10 }}>
+            <div style={{ marginTop: 12 }}>
               <label style={{ fontSize: 14, color: C.muted }}>
                 Enter weight in grams (minimum {minGrams} g)
               </label>
@@ -157,7 +173,7 @@ function VariantRow({ productName, variant, onAdd }) {
             </div>
           ) : (
             <div
-              style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 10 }}
+              style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}
             >
               {weights.map((w) => {
                 const selected = w === fixedWeight
@@ -224,7 +240,7 @@ function VariantRow({ productName, variant, onAdd }) {
           </button>
         </>
       )}
-    </div>
+    </section>
   )
 }
 
@@ -257,7 +273,7 @@ export default function ShopCatalogue({ products }) {
   function buildWhatsAppLink() {
     const lines = cart.map(
       (i, n) =>
-        `${n + 1}. ${i.productName} ${i.variantName} - ${formatGrams(i.grams)}${
+        `${n + 1}. ${i.name} - ${formatGrams(i.grams)}${
           i.qty > 1 ? ` x ${i.qty}` : ''
         } = ₹${i.price * i.qty}`
     )
@@ -290,28 +306,7 @@ export default function ShopCatalogue({ products }) {
         </p>
 
         {products.map((product) => (
-          <section
-            key={product.id}
-            style={{
-              background: C.card,
-              border: `1px solid ${C.border}`,
-              borderRadius: 12,
-              padding: '16px 16px 4px',
-              marginBottom: 16,
-            }}
-          >
-            <h2 style={{ margin: '0 0 10px', fontSize: 22, color: C.green }}>
-              {product.name}
-            </h2>
-            {product.variants.map((variant) => (
-              <VariantRow
-                key={variant.id}
-                productName={product.name}
-                variant={variant}
-                onAdd={addToCart}
-              />
-            ))}
-          </section>
+          <ProductCard key={product.id} product={product} onAdd={addToCart} />
         ))}
 
         <section
@@ -348,9 +343,7 @@ export default function ShopCatalogue({ products }) {
                   }}
                 >
                   <div>
-                    <div>
-                      {item.productName} - {item.variantName}
-                    </div>
+                    <div>{item.name}</div>
                     <div style={{ color: C.muted, fontSize: 14 }}>
                       {formatGrams(item.grams)}
                       {item.qty > 1 ? ` x ${item.qty}` : ''} = ₹
