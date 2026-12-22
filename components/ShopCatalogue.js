@@ -64,20 +64,34 @@ function VariantRow({ productName, variant, onAdd }) {
 
   return (
     <div style={{ padding: '14px 0', borderTop: `1px solid ${C.border}` }}>
-      {variant.image_url && (
-        <img
-          src={variant.image_url}
-          alt={variant.name}
-          style={{
-            display: 'block',
-            width: '100%',
-            height: 180,
-            objectFit: 'cover',
-            borderRadius: 8,
-            marginBottom: 10,
-          }}
-        />
-      )}
+           <div
+        style={{
+          width: '100%',
+          aspectRatio: '4 / 3',
+          borderRadius: 8,
+          marginBottom: 10,
+          background: C.greenLight,
+          overflow: 'hidden',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          color: C.green,
+        }}
+      >
+        {variant.image_url ? (
+          <img
+            src={variant.image_url}
+            alt={variant.name}
+            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+          />
+        ) : (
+          <>
+            <span style={{ fontSize: 48 }}>🥜</span>
+            <span style={{ fontSize: 14 }}>Photo coming soon</span>
+          </>
+        )}
+      </div>
       <div
         style={{
           display: 'flex',
