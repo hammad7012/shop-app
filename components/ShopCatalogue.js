@@ -16,6 +16,14 @@ const C = {
   red: '#a33a2a',
 }
 
+const DEFAULT_IMAGES = {
+  dates: '/default-dates.webp',
+  cashews: '/default-cashews.webp',
+  almonds: '/default-almonds.webp',
+  pistachios: '/default-pistachios.webp',
+  raisins: '/default-raisins.webp',
+}
+
 function formatGrams(g) {
   return g >= 1000 ? `${g / 1000} kg` : `${g} g`
 }
@@ -46,12 +54,17 @@ function ProductCard({ product, onAdd }) {
 
   if (!variant) return null
 
+  const imageSrc = variant.image_url || DEFAULT_IMAGES[product.category]
+
   const customGrams = Number(customText)
   const customValid =
     customText !== '' && Number.isInteger(customGrams) && customGrams >= minGrams
   const customError = customText !== '' && !customValid
 
-  const grams = isCustom ? (customValid ? customGrams : null) : fixedWeight
+  // If the seller removed the selected weight, fall back to the first one
+  const fixedChoice = weights.includes(fixedWeight) ? fixedWeight : weights[0]
+
+  const grams = isCustom ? (customValid ? customGrams : null) : fixedChoice
   // Rounding rule: nearest rupee
   const price = grams ? Math.round((grams / 1000) * variant.price_per_kg) : null
 
@@ -76,7 +89,7 @@ function ProductCard({ product, onAdd }) {
         marginBottom: 16,
       }}
     >
-      {/* Photo box: fixed 4:3 shape, whole photo visible, placeholder if none */}
+      {/* Photo box: fixed 4:3 shape, default photo by category, placeholder if none */}
       <div
         style={{
           width: '100%',
@@ -92,11 +105,16 @@ function ProductCard({ product, onAdd }) {
           color: C.green,
         }}
       >
-        {variant.image_url ? (
+        {imageSrc ? (
           <img
-            src={variant.image_url}
+            src={imageSrc}
             alt={product.name}
-            style={{ width: '100%', height: '100%', objectFit: 'contain' }}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: variant.image_fit || 'contain',
+              objectPosition: variant.image_position || 'center',
+            }}
           />
         ) : (
           <>
@@ -176,7 +194,7 @@ function ProductCard({ product, onAdd }) {
               style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}
             >
               {weights.map((w) => {
-                const selected = w === fixedWeight
+                const selected = w === fixedChoice
                 return (
                   <button
                     key={w}
@@ -247,6 +265,7 @@ function ProductCard({ product, onAdd }) {
 export default function ShopCatalogue({ products }) {
   const [cart, setCart] = useState([])
   const [customerName, setCustomerName] = useState('')
+  const [search, setSearch] = useState('')
 
   function addToCart(item) {
     setCart((prev) => {
@@ -288,6 +307,14 @@ export default function ShopCatalogue({ products }) {
     return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
   }
 
+  const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean)
+  const visibleProducts = products.filter((p) => {
+    const text = [p.name, p.category, ...(p.variants || []).map((v) => v.name)]
+      .join(' ')
+      .toLowerCase()
+    return words.every((w) => text.includes(w))
+  })
+
   return (
     <div
       style={{
@@ -305,9 +332,56 @@ export default function ShopCatalogue({ products }) {
           Fresh stock and today&apos;s prices
         </p>
 
-        {products.map((product) => (
-          <ProductCard key={product.id} product={product} onAdd={addToCart} />
-        ))}
+        <div style={{ position: 'relative', marginBottom: 16 }}>
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search dates, cashews, almonds..."
+            style={{
+              display: 'block',
+              width: '100%',
+              padding: '12px 40px 12px 14px',
+              fontSize: 16,
+              border: `1px solid ${C.border}`,
+              borderRadius: 999,
+              background: '#fff',
+              color: C.text,
+              boxSizing: 'border-box',
+            }}
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              aria-label="Clear search"
+              style={{
+                position: 'absolute',
+                right: 8,
+                top: '50%',
+                transform: 'translateY(-50%)',
+                border: 'none',
+                background: 'transparent',
+                fontSize: 20,
+                color: C.muted,
+                cursor: 'pointer',
+                padding: '4px 8px',
+              }}
+            >
+              ×
+            </button>
+          )}
+        </div>
+
+        {visibleProducts.length === 0 ? (
+          <p style={{ color: C.muted, textAlign: 'center', margin: '24px 0' }}>
+            No products found for &quot;{search}&quot;.
+          </p>
+        ) : (
+          visibleProducts.map((product) => (
+            <ProductCard key={product.id} product={product} onAdd={addToCart} />
+          ))
+        )}
 
         <section
           id="order"
