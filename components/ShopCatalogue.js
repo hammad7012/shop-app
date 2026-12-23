@@ -91,7 +91,7 @@ function ProductCard({ product, onAdd }) {
         border: `1px solid ${C.border}`,
         borderRadius: 12,
         padding: 16,
-        marginBottom: 16,
+        marginBottom: 0,
       }}
     >
       {photos.length > 0 ? (
@@ -255,6 +255,7 @@ export default function ShopCatalogue({ products }) {
   const [cart, setCart] = useState([])
   const [customerName, setCustomerName] = useState('')
   const [search, setSearch] = useState('')
+  const [activeCategory, setActiveCategory] = useState('all')
 
   function addToCart(item) {
     setCart((prev) => {
@@ -296,13 +297,7 @@ export default function ShopCatalogue({ products }) {
     return `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`
   }
 
-  const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean)
-  const visibleProducts = products.filter((p) => {
-    const text = [p.name, p.category, ...(p.variants || []).map((v) => v.name)]
-      .join(' ')
-      .toLowerCase()
-    return words.every((w) => text.includes(w))
-  })
+   const words = search.toLowerCase().trim().split(/\s+/).filter(Boolean)
 
   // Built-in categories first, then new ones, with "other" last
   const categories = [
@@ -310,6 +305,24 @@ export default function ShopCatalogue({ products }) {
   ].filter((c) => c !== 'other')
   categories.push('other')
 
+  // Only show chips for categories that have products
+  const availableCategories = categories.filter((c) =>
+    products.some((p) => getCategory(p) === c)
+  )
+
+  const visibleProducts = products
+    .filter((p) => {
+      if (activeCategory !== 'all' && getCategory(p) !== activeCategory) {
+        return false
+      }
+      const text = [p.name, p.category, ...(p.variants || []).map((v) => v.name)]
+        .join(' ')
+        .toLowerCase()
+      return words.every((w) => text.includes(w))
+    })
+    .sort(
+      (a, b) => categories.indexOf(getCategory(a)) - categories.indexOf(getCategory(b))
+    )
   return (
     <div
       style={{
@@ -319,7 +332,7 @@ export default function ShopCatalogue({ products }) {
         padding: `20px 16px ${cart.length > 0 ? 100 : 40}px`,
       }}
     >
-      <div style={{ maxWidth: 560, margin: '0 auto' }}>
+      <div style={{ maxWidth: 1100, margin: '0 auto' }}>
         <h1 style={{ color: C.green, fontSize: 28, margin: '0 0 4px' }}>
           Dry Fruits Shop
         </h1>
@@ -327,7 +340,7 @@ export default function ShopCatalogue({ products }) {
           Fresh stock and today&apos;s prices
         </p>
 
-        <div style={{ position: 'relative', marginBottom: 16 }}>
+        <div style={{ position: 'relative', marginBottom: 16, maxWidth: 560 }}>
           <input
             type="text"
             value={search}
@@ -368,40 +381,60 @@ export default function ShopCatalogue({ products }) {
           )}
         </div>
 
+                <div
+          style={{
+            display: 'flex',
+            gap: 8,
+            overflowX: 'auto',
+            paddingBottom: 8,
+            marginBottom: 16,
+          }}
+        >
+          {['all', ...availableCategories].map((c) => {
+            const selected = c === activeCategory
+            return (
+              <button
+                key={c}
+                type="button"
+                onClick={() => setActiveCategory(c)}
+                style={{
+                  flex: '0 0 auto',
+                  padding: '8px 16px',
+                  fontSize: 15,
+                  borderRadius: 999,
+                  cursor: 'pointer',
+                  border: `1px solid ${selected ? C.green : C.border}`,
+                  background: selected ? C.green : '#fff',
+                  color: selected ? '#fff' : C.text,
+                }}
+              >
+                {c === 'all' ? 'All' : c.charAt(0).toUpperCase() + c.slice(1)}
+              </button>
+            )
+          })}
+        </div>
+
         {visibleProducts.length === 0 ? (
           <p style={{ color: C.muted, textAlign: 'center', margin: '24px 0' }}>
-            No products found for &quot;{search}&quot;.
+            No products found.
           </p>
         ) : (
-          categories.map((category) => {
-            const items = visibleProducts.filter(
-              (p) => getCategory(p) === category
-            )
-            if (items.length === 0) return null
-
-            return (
-              <div key={category}>
-                <h2
-                  style={{
-                    color: C.green,
-                    fontSize: 26,
-                    margin: '24px 0 12px',
-                    paddingBottom: 6,
-                    borderBottom: `2px solid ${C.green}`,
-                  }}
-                >
-                  {category.charAt(0).toUpperCase() + category.slice(1)}
-                </h2>
-                {items.map((product) => (
-                  <ProductCard
-                    key={product.id}
-                    product={product}
-                    onAdd={addToCart}
-                  />
-                ))}
-              </div>
-            )
-          })
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))',
+              gap: 16,
+              alignItems: 'start',
+            }}
+          >
+            {visibleProducts.map((product) => (
+              <ProductCard
+                key={product.id}
+                product={product}
+                onAdd={addToCart}
+              />
+            ))}
+          </div>
         )}
 
         <section
@@ -411,7 +444,8 @@ export default function ShopCatalogue({ products }) {
             border: `2px solid ${C.green}`,
             borderRadius: 12,
             padding: 16,
-            marginTop: 8,
+            marginTop: 24,
+            maxWidth: 560,
           }}
         >
           <h2 style={{ margin: '0 0 10px', fontSize: 22, color: C.green }}>
