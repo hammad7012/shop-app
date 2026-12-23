@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import PhotoSlider from './PhotoSlider'
 
 // WhatsApp number that receives orders (country code + number, no + or spaces)
 const WHATSAPP_NUMBER = '917012443508'
@@ -22,6 +23,14 @@ const DEFAULT_IMAGES = {
   almonds: '/default-almonds.webp',
   pistachios: '/default-pistachios.webp',
   raisins: '/default-raisins.webp',
+}
+
+// Same order as the admin dropdown
+const CATEGORIES = ['dates', 'cashews', 'almonds', 'pistachios', 'raisins']
+
+// Handles "Dates", "dates" or " DATES " the same way
+function getCategory(product) {
+  return (product.category || '').trim().toLowerCase() || 'other'
 }
 
 function formatGrams(g) {
@@ -54,7 +63,8 @@ function ProductCard({ product, onAdd }) {
 
   if (!variant) return null
 
-  const imageSrc = variant.image_url || DEFAULT_IMAGES[product.category]
+  const imageSrc = variant.image_url || DEFAULT_IMAGES[getCategory(product)]
+  const photos = [imageSrc, ...(variant.extra_images || [])].filter(Boolean)
 
   const customGrams = Number(customText)
   const customValid =
@@ -70,12 +80,7 @@ function ProductCard({ product, onAdd }) {
 
   function handleAdd() {
     if (!grams) return
-    onAdd({
-      variantId: variant.id,
-      name: product.name,
-      grams,
-      price,
-    })
+    onAdd({ variantId: variant.id, name: product.name, grams, price })
     if (isCustom) setCustomText('')
   }
 
@@ -89,40 +94,24 @@ function ProductCard({ product, onAdd }) {
         marginBottom: 16,
       }}
     >
-      {/* Photo box: fixed 4:3 shape, default photo by category, placeholder if none */}
-      <div
-        style={{
-          width: '100%',
-          aspectRatio: '4 / 3',
-          borderRadius: 8,
-          marginBottom: 12,
-          background: C.greenLight,
-          overflow: 'hidden',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          justifyContent: 'center',
-          color: C.green,
-        }}
-      >
-        {imageSrc ? (
-          <img
-            src={imageSrc}
-            alt={product.name}
-            style={{
-              width: '100%',
-              height: '100%',
-              objectFit: variant.image_fit || 'contain',
-              objectPosition: variant.image_position || 'center',
-            }}
-          />
-        ) : (
-          <>
-            <span style={{ fontSize: 48 }}>🥜</span>
-            <span style={{ fontSize: 14 }}>Photo coming soon</span>
-          </>
-        )}
-      </div>
+      {photos.length > 0 ? (
+        <PhotoSlider photos={photos} product={product} variant={variant} />
+      ) : (
+        <div
+          style={{
+            aspectRatio: '4 / 3',
+            borderRadius: 8,
+            marginBottom: 12,
+            background: C.greenLight,
+            color: C.green,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
+          Photo coming soon
+        </div>
+      )}
 
       <div
         style={{
@@ -315,6 +304,12 @@ export default function ShopCatalogue({ products }) {
     return words.every((w) => text.includes(w))
   })
 
+  // Built-in categories first, then new ones, with "other" last
+  const categories = [
+    ...new Set([...CATEGORIES, ...products.map(getCategory)]),
+  ].filter((c) => c !== 'other')
+  categories.push('other')
+
   return (
     <div
       style={{
@@ -378,9 +373,35 @@ export default function ShopCatalogue({ products }) {
             No products found for &quot;{search}&quot;.
           </p>
         ) : (
-          visibleProducts.map((product) => (
-            <ProductCard key={product.id} product={product} onAdd={addToCart} />
-          ))
+          categories.map((category) => {
+            const items = visibleProducts.filter(
+              (p) => getCategory(p) === category
+            )
+            if (items.length === 0) return null
+
+            return (
+              <div key={category}>
+                <h2
+                  style={{
+                    color: C.green,
+                    fontSize: 26,
+                    margin: '24px 0 12px',
+                    paddingBottom: 6,
+                    borderBottom: `2px solid ${C.green}`,
+                  }}
+                >
+                  {category.charAt(0).toUpperCase() + category.slice(1)}
+                </h2>
+                {items.map((product) => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    onAdd={addToCart}
+                  />
+                ))}
+              </div>
+            )
+          })
         )}
 
         <section

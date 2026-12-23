@@ -28,6 +28,7 @@ const emptyVariant = () => ({
   restock_note: '',
   image_fit: 'contain',
   image_position: 'center',
+  extra_images: [],
 })
 
 const initialProduct = () => ({
@@ -260,26 +261,24 @@ export default function AdminPage() {
     setBusy(true)
     setMessage('Uploading image...')
 
-    const path = `products/${crypto.randomUUID()}.${file.name.split('.').pop()}`
+    try {
+      const path = `products/${crypto.randomUUID()}.${file.name.split('.').pop()}`
+      const { error } = await supabase.storage
+        .from(BUCKET)
+        .upload(path, file, { contentType: file.type })
 
-    const { error } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, file, { contentType: file.type })
+      if (error) throw error
 
-    if (error) {
-      setMessage(error.message)
+      const { data } = supabase.storage.from(BUCKET).getPublicUrl(path)
+      // Old files are left in Storage, so a cancelled edit never breaks a photo.
+      changeVariant(index, 'image_url', data.publicUrl)
+      changeVariant(index, 'image_path', path)
+      setMessage('Image uploaded. Press "Save product" to keep it.')
+    } catch (error) {
+      setMessage(error.message || 'Image upload failed.')
+    } finally {
       setBusy(false)
-      return
     }
-
-    const { data } = supabase.storage.from(BUCKET).getPublicUrl(path)
-
-    // Old files are left in Storage, so a cancelled edit never breaks a photo.
-    changeVariant(index, 'image_url', data.publicUrl)
-    changeVariant(index, 'image_path', path)
-
-    setMessage('Image uploaded. Press "Save product" to keep it.')
-    setBusy(false)
   }
 
   function removeImage(index) {
@@ -289,6 +288,52 @@ export default function AdminPage() {
     changeVariant(index, 'image_path', '')
 
     setMessage('Default image will be shown. Press "Save product" to keep this.')
+  }
+
+  async function addPhotos(index, fileList) {
+    const files = Array.from(fileList || [])
+    if (
+      files.some(
+        (file) => !file.type.startsWith('image/') || file.size > 5 * 1024 * 1024
+      )
+    ) {
+      setMessage('Choose images smaller than 5 MB each.')
+      return
+    }
+    if (!files.length) return
+
+    setBusy(true)
+    setMessage('Uploading photos...')
+    try {
+      const urls = []
+      for (const file of files) {
+        const path = `products/${crypto.randomUUID()}.${file.name.split('.').pop()}`
+        const { error } = await supabase.storage
+          .from(BUCKET)
+          .upload(path, file, { contentType: file.type })
+        if (error) throw error
+        urls.push(
+          supabase.storage.from(BUCKET).getPublicUrl(path).data.publicUrl
+        )
+      }
+
+      setEditing((prev) => ({
+        ...prev,
+        variants: prev.variants.map((variant, variantIndex) =>
+          variantIndex === index
+            ? {
+                ...variant,
+                extra_images: [...(variant.extra_images || []), ...urls],
+              }
+            : variant
+        ),
+      }))
+      setMessage('Photos uploaded. Press "Save product" to keep them.')
+    } catch (error) {
+      setMessage(error.message || 'Photo upload failed.')
+    } finally {
+      setBusy(false)
+    }
   }
 
   async function saveProduct(e) {
@@ -305,10 +350,21 @@ export default function AdminPage() {
     }
 
     for (const v of editing.variants) {
-      if (Number(v.price_per_kg) <= 0) {
+      const price = Number(v.price_per_kg)
+      if (!Number.isFinite(price) || price <= 0) {
         setMessage('Enter a valid price.')
         return
       }
+    }
+
+    const category =
+      editing.category === '__new'
+        ? (editing.newCategory || '').trim().toLowerCase()
+        : editing.category || 'other'
+
+    if (!category || category === '__new') {
+      setMessage('Enter a category name.')
+      return
     }
 
     setBusy(true)
@@ -317,7 +373,7 @@ export default function AdminPage() {
     try {
       const productPayload = {
         name: editing.name.trim(),
-        category: editing.category,
+        category,
       }
 
       let productId = editing.id
@@ -349,6 +405,7 @@ export default function AdminPage() {
           .filter((x) => Number.isInteger(x) && x > 0)
 
         const payload = {
+          extra_images: v.extra_images || [],
           product_id: productId,
           name: v.name?.trim() || editing.name.trim(),
           price_per_kg: Number(v.price_per_kg),
@@ -426,6 +483,13 @@ export default function AdminPage() {
 
   const allVariants = products.flatMap((p) => p.variants || [])
   const inStock = allVariants.filter((v) => v.in_stock).length
+
+  const categories = [
+    ...new Set([
+      ...Object.keys(DEFAULT_IMAGES),
+      ...products.map((p) => p.category?.trim().toLowerCase()),
+    ]),
+  ].filter((category) => category && category !== 'other')
 
   if (loading) {
     return <main style={styles.page}>Loading...</main>
@@ -637,14 +701,24 @@ export default function AdminPage() {
                 value={editing.category || 'other'}
                 onChange={(e) => changeProduct('category', e.target.value)}
               >
-                {Object.keys(DEFAULT_IMAGES).map((category) => (
+                {categories.map((category) => (
                   <option key={category} value={category}>
                     {category.charAt(0).toUpperCase() + category.slice(1)}
                   </option>
                 ))}
                 <option value="other">Other</option>
+                <option value="__new">+ Add new category</option>
               </select>
 
+              {editing.category === '__new' && (
+                <input
+                  style={styles.input}
+                  value={editing.newCategory || ''}
+                  onChange={(e) => changeProduct('newCategory', e.target.value)}
+                  placeholder="e.g. Walnuts"
+                  required
+                />
+              )}
               {/* Only the first variant is shown for now. Other variants are kept as they are. */}
               {editing.variants.slice(0, 1).map((variant, index) => (
                 <div
@@ -716,6 +790,55 @@ export default function AdminPage() {
                   >
                     Remove custom photo
                   </button>
+                  <label style={styles.label}>More photos (slides)</label>
+                  <input
+                    style={styles.input}
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    disabled={busy}
+                    onChange={(e) => {
+                      addPhotos(index, e.target.files)
+                      e.target.value = ''
+                    }}
+                  />
+                  <div
+                    style={{
+                      display: 'flex',
+                      gap: 8,
+                      flexWrap: 'wrap',
+                      marginTop: 8,
+                    }}
+                  >
+                    {(variant.extra_images || []).map((url) => (
+                      <div key={url}>
+                        <img
+                          src={url}
+                          alt=""
+                          width={80}
+                          height={80}
+                          style={{
+                            objectFit: 'cover',
+                            display: 'block',
+                          }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            changeVariant(
+                              index,
+                              'extra_images',
+                              variant.extra_images.filter(
+                                (image) => image !== url
+                              )
+                            )
+                          }
+                        >
+                          Remove
+                        </button>
+                      </div>
+                    ))}
+                  </div>
 
                   <label style={styles.label}>Photo fitting</label>
                   <select
