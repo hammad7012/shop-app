@@ -1,8 +1,11 @@
 'use client'
 
 import { Playfair_Display } from 'next/font/google'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import PhotoSlider from './PhotoSlider'
+import SiteHeader from './SiteHeader'
+import SiteFooter from './SiteFooter'
+import CartToast from './CartToast'
 
 const heading = Playfair_Display({ subsets: ['latin'], weight: ['600', '700'] })
 
@@ -105,6 +108,11 @@ function ProductCard({ product, cart, onAdd, onStep }) {
 
   const inCart =
     cart.find((i) => i.variantId === variant.id && i.grams === grams)?.qty || 0
+
+  // Same product in other weights, so it isn't forgotten or added twice
+  const otherInCart = cart.filter(
+    (i) => i.variantId === variant.id && i.grams !== grams
+  )
 
   function handleAdd() {
     if (!grams) return
@@ -209,6 +217,20 @@ function ProductCard({ product, cart, onAdd, onStep }) {
                   boxSizing: 'border-box',
                 }}
               />
+              <div style={{ display: 'flex', gap: 6, marginTop: 8 }}>
+                {[250, 500, 1000]
+                  .filter((w) => w >= minGrams)
+                  .map((w) => (
+                    <button
+                      key={w}
+                      type="button"
+                      onClick={() => setCustomText(String(w))}
+                      style={{ ...qtyButton, flex: 1, borderRadius: 999, fontSize: 14 }}
+                    >
+                      {formatGrams(w)}
+                    </button>
+                  ))}
+              </div>
               {customError && (
                 <div style={{ color: C.red, fontSize: 13, marginTop: 4 }}>
                   Please enter a whole number of at least {minGrams} g.
@@ -250,6 +272,14 @@ function ProductCard({ product, cart, onAdd, onStep }) {
           )}
 
           <div style={{ marginTop: 'auto', paddingTop: 14 }}>
+            {otherInCart.length > 0 && (
+              <div style={{ fontSize: 13, color: C.muted, marginBottom: 8 }}>
+                Also in cart:{' '}
+                {otherInCart
+                  .map((i) => `${formatGrams(i.grams)} × ${i.qty}`)
+                  .join(', ')}
+              </div>
+            )}
             <div
               style={{
                 display: 'flex',
@@ -332,7 +362,19 @@ export default function ShopCatalogue({ products }) {
   const [search, setSearch] = useState('')
   const [activeCategory, setActiveCategory] = useState('all')
 
+  const [toast, setToast] = useState(null)
+  const [nameError, setNameError] = useState(false)
+  const nameRef = useRef(null)
+
+  function showToast(name, grams, qty) {
+    setToast({ id: Date.now(), name, grams, qty })
+  }
+
   function addToCart(item) {
+    const current = cart.find(
+      (i) => i.variantId === item.variantId && i.grams === item.grams
+    )
+    showToast(item.name, item.grams, (current?.qty || 0) + 1)
     setCart((prev) => {
       const index = prev.findIndex(
         (i) => i.variantId === item.variantId && i.grams === item.grams
@@ -404,6 +446,9 @@ export default function ShopCatalogue({ products }) {
 
   // Used by the − and + on product cards; going below 1 takes the item out
   function stepFromCard(variantId, grams, step) {
+    const item = cart.find((i) => i.variantId === variantId && i.grams === grams)
+    if (step > 0 && item) showToast(item.name, grams, item.qty + step)
+
     setCart((prev) =>
       prev
         .map((i) =>
@@ -488,136 +533,15 @@ export default function ShopCatalogue({ products }) {
         minHeight: '100vh',
         background: C.bg,
         color: C.text,
-        padding: `0 16px ${cart.length > 0 ? 100 : 40}px`,
       }}
     >
-      <nav
-        style={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 100,
-          background: C.bg,
-          borderBottom: `1px solid ${C.border}`,
-          margin: '0 -16px 16px',
-          padding: '10px 16px',
-        }}
-      >
+      <SiteHeader itemCount={itemCount} total={total} onOpenCart={() => setCartOpen(true)} />
+
+      <div style={{ maxWidth: 1132, margin: '0 auto', padding: '16px 16px 0' }}>
         <div
+          id="products"
           style={{
-            maxWidth: 1100,
-            margin: '0 auto',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-          }}
-        >
-          <strong
-            className={heading.className}
-            style={{ fontSize: 20, color: C.green }}
-          >
-            Dry Fruits Shop
-          </strong>
-          <button
-            type="button"
-            onClick={() => setCartOpen(true)}
-            aria-label={`Open cart, ${itemCount} items`}
-            style={{
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-              height: 44,
-              padding: '0 16px',
-              fontSize: 15,
-              fontWeight: 600,
-              borderRadius: 999,
-              border: 'none',
-              background: C.green,
-              color: '#fff',
-              cursor: 'pointer',
-            }}
-          >
-            🛒 Cart
-            <span
-              style={{
-                minWidth: 24,
-                height: 24,
-                lineHeight: '24px',
-                borderRadius: 999,
-                background: '#f3dfa8',
-                color: C.green,
-                fontSize: 13,
-              }}
-            >
-              {itemCount}
-            </span>
-          </button>
-        </div>
-      </nav>
-
-      <div style={{ maxWidth: 1100, margin: '0 auto' }}>
-        <header
-          style={{
-            textAlign: 'center',
-            padding: '36px 16px',
-            marginBottom: 24,
-            borderRadius: 24,
-            background: 'linear-gradient(135deg, #1d3b27, #35633f)',
-          }}
-        >
-          <h1
-            className={heading.className}
-            style={{ color: '#f3dfa8', fontSize: 36, margin: '0 0 8px' }}
-          >
-            Fresh Dry Fruits
-          </h1>
-          <p style={{ color: '#e8efe4', margin: 0, letterSpacing: 0.5 }}>
-            Fresh stock and today&apos;s prices
-          </p>
-        </header>
-
-        <div style={{ position: 'relative', margin: '0 auto 16px', maxWidth: 560 }}>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search dates, cashews, almonds..."
-            style={{
-              display: 'block',
-              width: '100%',
-              padding: '12px 40px 12px 14px',
-              fontSize: 16,
-              border: `1px solid ${C.border}`,
-              borderRadius: 999,
-              background: '#fff',
-              color: C.text,
-              boxSizing: 'border-box',
-            }}
-          />
-          {search && (
-            <button
-              type="button"
-              onClick={() => setSearch('')}
-              aria-label="Clear search"
-              style={{
-                position: 'absolute',
-                right: 8,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                border: 'none',
-                background: 'transparent',
-                fontSize: 20,
-                color: C.muted,
-                cursor: 'pointer',
-                padding: '4px 8px',
-              }}
-            >
-              ×
-            </button>
-          )}
-        </div>
-
-        <div
-          style={{
+            scrollMarginTop: 80,
             display: 'flex',
             gap: 8,
             overflowX: 'auto',
@@ -675,31 +599,15 @@ export default function ShopCatalogue({ products }) {
             ))}
           </div>
         )}
-
       </div>
 
-      {cart.length > 0 && (
-        <button
-          type="button"
-          onClick={() => setCartOpen(true)}
-          style={{
-            position: 'fixed',
-            left: 0,
-            right: 0,
-            bottom: 0,
-            zIndex: 100,
-            padding: '16px',
-            border: 'none',
-            background: C.green,
-            color: '#fff',
-            fontSize: 16,
-            fontWeight: 600,
-            cursor: 'pointer',
-          }}
-        >
-          View cart · {itemCount} {itemCount === 1 ? 'item' : 'items'} · ₹{total}
-        </button>
-      )}
+      <CartToast
+        toast={toast}
+        total={total}
+        onView={() => setCartOpen(true)}
+      />
+
+      <SiteFooter whatsapp={WHATSAPP_NUMBER} />
 
       {cartOpen && (
         <div
@@ -751,14 +659,14 @@ export default function ShopCatalogue({ products }) {
             </div>
 
             <div style={{ flex: 1, overflowY: 'auto', padding: 16 }}>
-          {removed && (
-            <div style={{ marginBottom: 10, fontSize: 14 }}>
-              Removed {removed.name}.{' '}
-              <button type="button" onClick={undoRemove} style={qtyButton}>
-                Undo
-              </button>
-            </div>
-          )}
+              {removed && (
+                <div style={{ marginBottom: 10, fontSize: 14 }}>
+                  Removed {removed.name}.{' '}
+                  <button type="button" onClick={undoRemove} style={qtyButton}>
+                    Undo
+                  </button>
+                </div>
+              )}
 
               {cart.length === 0 ? (
                 <div style={{ textAlign: 'center', padding: '40px 0' }}>
@@ -773,75 +681,65 @@ export default function ShopCatalogue({ products }) {
                 </div>
               ) : (
                 <>
-              {cart.map((item, index) => (
-                <div
-                  key={`${item.variantId}-${item.grams}`}
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                    flexWrap: 'wrap',
-                    gap: 10,
-                    padding: '10px 0',
-                    borderTop: `1px solid ${C.border}`,
-                  }}
-                >
-                  {cartImage(item.variantId) && (
-                    <img
-                      src={cartImage(item.variantId)}
-                      alt=""
-                      width={56}
-                      height={56}
-                      style={{ borderRadius: 10, objectFit: 'cover' }}
-                    />
-                  )}
-                  <div style={{ flex: 1, minWidth: 140 }}>
-                    <div style={{ textTransform: 'capitalize' }}>{item.name}</div>
-                    <div style={{ color: C.muted, fontSize: 14 }}>
-                      {formatGrams(item.grams)}
-                      {item.qty > 1 ? ` x ${item.qty}` : ''} = ₹
-                      {item.price * item.qty}
+                  {cart.map((item, index) => (
+                    <div
+                      key={`${item.variantId}-${item.grams}`}
+                      style={{
+                        display: 'flex',
+                        gap: 12,
+                        padding: '14px 0',
+                        borderTop: `1px solid ${C.border}`,
+                      }}
+                    >
+                      {cartImage(item.variantId) && (
+                        <img
+                          src={cartImage(item.variantId)}
+                          alt=""
+                          width={64}
+                          height={64}
+                          style={{ width: 64, height: 64, borderRadius: 12, objectFit: 'cover' }}
+                        />
+                      )}
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                          <strong style={{ textTransform: 'capitalize' }}>{item.name}</strong>
+                          <strong>₹{item.price * item.qty}</strong>
+                        </div>
+                        <div style={{ color: C.muted, fontSize: 14 }}>
+                          {formatGrams(item.grams)} · ₹{item.price} each
+                        </div>
+                        <div
+                          style={{
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            marginTop: 8,
+                            borderRadius: 999,
+                            border: `1px solid ${C.border}`,
+                          }}
+                        >
+                          <button
+                            type="button"
+                            aria-label={item.qty === 1 ? `Remove ${item.name}` : `One less ${item.name}`}
+                            onClick={() =>
+                              item.qty === 1 ? removeFromCart(index) : changeQty(index, -1)
+                            }
+                            style={{ ...qtyButton, border: 'none', borderRadius: 999, background: 'transparent' }}
+                          >
+                            {item.qty === 1 ? '🗑' : '−'}
+                          </button>
+                          <span style={{ minWidth: 28, textAlign: 'center' }}>{item.qty}</span>
+                          <button
+                            type="button"
+                            aria-label={`One more ${item.name}`}
+                            onClick={() => changeQty(index, 1)}
+                            style={{ ...qtyButton, border: 'none', borderRadius: 999, background: 'transparent' }}
+                          >
+                            +
+                          </button>
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div
-                    style={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      gap: 6,
-                      marginLeft: 'auto',
-                    }}
-                  >
-                    <button
-                      type="button"
-                      aria-label={`One less ${item.name}`}
-                      onClick={() => changeQty(index, -1)}
-                      disabled={item.qty === 1}
-                      style={{ ...qtyButton, opacity: item.qty === 1 ? 0.4 : 1 }}
-                    >
-                      −
-                    </button>
-                    <span style={{ minWidth: 20, textAlign: 'center' }}>
-                      {item.qty}
-                    </span>
-                    <button
-                      type="button"
-                      aria-label={`One more ${item.name}`}
-                      onClick={() => changeQty(index, 1)}
-                      style={qtyButton}
-                    >
-                      +
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeFromCart(index)}
-                      style={{ ...qtyButton, color: C.red, marginLeft: 6 }}
-                    >
-                      Remove
-                    </button>
-                  </div>
-                </div>
-              ))}
-
+                  ))}
                 </>
               )}
             </div>
@@ -853,82 +751,100 @@ export default function ShopCatalogue({ products }) {
                   boxShadow: '0 -6px 20px rgba(0,0,0,0.06)',
                 }}
               >
-              <div
-                style={{
-                  paddingTop: 12,
-                  fontSize: 18,
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                }}
-              >
-                <strong>Total</strong>
-                <strong>₹{total}</strong>
-              </div>
-
-              <label
-                style={{
-                  display: 'block',
-                  marginTop: 14,
-                  fontSize: 14,
-                  color: C.muted,
-                }}
-              >
-                Your name
-              </label>
-              <input
-                type="text"
-                value={customerName}
-                onChange={(e) => setCustomerName(e.target.value)}
-                placeholder="e.g. Fathima"
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  marginTop: 6,
-                  padding: '10px 12px',
-                  fontSize: 16,
-                  border: `1px solid ${C.border}`,
-                  borderRadius: 8,
-                  background: '#fff',
-                  color: C.text,
-                  boxSizing: 'border-box',
-                }}
-              />
-
-              {nameOk ? (
-                <a
-                  href={buildWhatsAppLink()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  style={{
-                    display: 'block',
-                    marginTop: 12,
-                    padding: '14px',
-                    textAlign: 'center',
-                    fontSize: 16,
-                    fontWeight: 600,
-                    borderRadius: 8,
-                    background: '#1f9d55',
-                    color: '#fff',
-                    textDecoration: 'none',
-                  }}
-                >
-                  Order on WhatsApp
-                </a>
-              ) : (
                 <div
                   style={{
-                    marginTop: 12,
-                    padding: '14px',
-                    textAlign: 'center',
-                    fontSize: 16,
-                    borderRadius: 8,
-                    background: '#c9c9c9',
-                    color: '#fff',
+                    paddingTop: 12,
+                    fontSize: 18,
+                    display: 'flex',
+                    justifyContent: 'space-between',
                   }}
                 >
-                  Enter your name to continue
+                  <strong>Total ({itemCount} {itemCount === 1 ? 'item' : 'items'})</strong>
+                  <strong>₹{total}</strong>
                 </div>
-              )}
+
+                <label
+                  style={{
+                    display: 'block',
+                    marginTop: 14,
+                    fontSize: 14,
+                    color: C.muted,
+                  }}
+                >
+                  Your name
+                </label>
+                <input
+                  type="text"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="e.g. Fathima"
+                  ref={nameRef}
+                  autoComplete="name"
+                  style={{
+                    display: 'block',
+                    width: '100%',
+                    marginTop: 6,
+                    padding: '10px 12px',
+                    fontSize: 16,
+                    border: `1px solid ${nameError && !nameOk ? C.red : C.border}`,
+                    borderRadius: 8,
+                    background: '#fff',
+                    color: C.text,
+                    boxSizing: 'border-box',
+                  }}
+                />
+
+                {nameError && !nameOk && (
+                  <div role="alert" style={{ color: C.red, fontSize: 13, marginTop: 4 }}>
+                    Please enter your name to send the order.
+                  </div>
+                )}
+
+                {nameOk ? (
+                  <a
+                    href={buildWhatsAppLink()}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{
+                      display: 'block',
+                      marginTop: 12,
+                      padding: '14px',
+                      textAlign: 'center',
+                      fontSize: 16,
+                      fontWeight: 600,
+                      borderRadius: 8,
+                      background: '#1f9d55',
+                      color: '#fff',
+                      textDecoration: 'none',
+                    }}
+                  >
+                    Order on WhatsApp
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setNameError(true)
+                      nameRef.current?.focus()
+                    }}
+                    style={{
+                      width: '100%',
+                      marginTop: 12,
+                      padding: '14px',
+                      fontSize: 16,
+                      fontWeight: 600,
+                      borderRadius: 8,
+                      background: '#1f9d55',
+                      color: '#fff',
+                      cursor: 'pointer',
+                    }}
+                  >
+                    Order on WhatsApp
+                  </button>
+                )}
+                <p style={{ color: C.muted, fontSize: 13, textAlign: 'center', margin: '8px 0 0' }}>
+                  WhatsApp opens with your order filled in. Just press send.
+                </p>
               </div>
             )}
           </aside>
