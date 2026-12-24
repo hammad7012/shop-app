@@ -121,8 +121,7 @@ function ProductCard({ product, cart, onAdd, onStep }) {
         display: 'flex',
         flexDirection: 'column',
         height: '100%',
-        boxSizing: 'border-box',
-        boxShadow: '0 8px 30px rgba(60, 45, 20, 0.08)',
+        boxSizing: 'border-box'
       }}
     >
       {photos.length > 0 ? (
